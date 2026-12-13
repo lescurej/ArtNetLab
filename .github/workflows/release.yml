@@ -126,7 +126,7 @@ jobs:
           node scripts/configure-macos-bundle.mjs
 
       - name: Build and upload release (macOS, with notarization)
-        if: runner.os != 'macOS' || steps.macos_release.outputs.notarize == 'true'
+        if: runner.os != 'macOS' || (steps.macos_release.outputs.notarize == 'true' && steps.macos_release.outputs.sign == 'true')
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -144,7 +144,7 @@ jobs:
           tauriScript: pnpm tauri
 
       - name: Build and upload release (macOS, notarization skipped)
-        if: runner.os == 'macOS' && steps.macos_release.outputs.notarize != 'true'
+        if: runner.os == 'macOS' && (steps.macos_release.outputs.notarize != 'true' || steps.macos_release.outputs.sign != 'true')
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -154,7 +154,7 @@ jobs:
           releaseBody: |
             Automated release for ${{ github.ref_name }}.
             Assets include macOS (DMG), Windows, and Linux bundles.
-            macOS build is unsigned or signed-only (not notarized) when Apple notarization secrets are not configured.
+            macOS build is ad-hoc signed when no Developer ID certificate is configured. Open it once, then allow it in System Settings → Privacy & Security.
           releaseDraft: false
           prerelease: false
           tauriScript: pnpm tauri

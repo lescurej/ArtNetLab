@@ -13,7 +13,7 @@ macOS without notarization
 - The DMG is always produced on macOS runners.
 - Notarization runs only when **all three** secrets are set: `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID`.
 - Do not add those env vars with empty values; the workflow uses two build steps so notarization is truly skipped when secrets are missing.
-- Code signing is optional: set `MACOS_CERT_P12` and `MACOS_CERT_PASSWORD`, plus optional `MACOS_SIGNING_IDENTITY`. Without a certificate, the bundle is unsigned (users may need Right-click → Open).
+- Code signing is optional: set `MACOS_CERT_P12` and `MACOS_CERT_PASSWORD`, plus optional `MACOS_SIGNING_IDENTITY`. Without a certificate, the bundle is ad-hoc signed. Downloaded copies show Gatekeeper’s warning; allow the app in System Settings → Privacy & Security. Notarization still requires a Developer ID certificate.
 
 Required GitHub Secrets (macOS signing, optional)
 - MACOS_CERT_P12: Base64-encoded Developer ID Application certificate (.p12).
@@ -30,7 +30,7 @@ Optional (Windows code signing)
 - WINDOWS_CERT_PASSWORD: Password for the .pfx certificate.
 
 Notes
-- `scripts/configure-macos-bundle.mjs` sets `bundle.macOS.signingIdentity` only when signing is enabled.
+- `scripts/configure-macos-bundle.mjs` sets `bundle.macOS.signingIdentity` to the Developer ID when signing is enabled, and to `-` (ad-hoc, hardened runtime off) otherwise.
 - The tag version is injected into `package.json`, `src-tauri/tauri.conf.json`, and `src-tauri/Cargo.toml` before bundling.
 - Linux uses system dependencies like `libwebkit2gtk-4.1-dev`; the workflow installs them on Ubuntu.
 - Windows uses WiX Toolset for MSI packaging; the workflow installs it via Chocolatey.

@@ -28,7 +28,11 @@ fi
 export ENABLE_MACOS_SIGN
 node scripts/configure-macos-bundle.mjs
 
-echo "Building Tauri bundle (sign=${ENABLE_MACOS_SIGN})..."
+if [ "$ENABLE_MACOS_SIGN" = 1 ]; then
+  echo "Building Tauri bundle (Developer ID)..."
+else
+  echo "Building Tauri bundle (ad-hoc signature)..."
+fi
 cargo tauri build
 
 DMG_PATH=$(ls ./src-tauri/target/release/bundle/dmg/${APP_NAME}_*.dmg 2>/dev/null | head -n 1)

@@ -13,7 +13,7 @@ if (sign && identity) {
   config.bundle.macOS.signingIdentity = identity;
   config.bundle.macOS.hardenedRuntime = true;
 } else {
-  delete config.bundle.macOS.signingIdentity;
+  config.bundle.macOS.signingIdentity = "-";
   config.bundle.macOS.hardenedRuntime = false;
 }
 

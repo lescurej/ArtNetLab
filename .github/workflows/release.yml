@@ -103,7 +103,14 @@ jobs:
         run: |
           NOTARIZE=false
           if [ -n "$APPLE_ID" ] && [ -n "$APPLE_PASSWORD" ] && [ -n "$APPLE_TEAM_ID" ]; then
-            NOTARIZE=true
+            if xcrun notarytool history \
+              --apple-id "$APPLE_ID" \
+              --password "$APPLE_PASSWORD" \
+              --team-id "$APPLE_TEAM_ID" >/dev/null 2>&1; then
+              NOTARIZE=true
+            else
+              echo "Apple notarization credentials were rejected. The macOS app will be ad-hoc signed so Gatekeeper can offer Allow in Privacy & Security."
+            fi
           fi
           echo "notarize=$NOTARIZE" >> "$GITHUB_OUTPUT"
 
@@ -112,8 +119,9 @@ jobs:
           if [ -z "$IDENTITY" ] && [ -n "${MACOS_CERT_P12:-}" ]; then
             IDENTITY=$(security find-identity -v -p codesigning 2>/dev/null | awk -F'"' '/Developer ID Application/{print $2; exit}')
           fi
-          if [ -n "$IDENTITY" ]; then
+          if [ "$NOTARIZE" = true ] && [ -n "$IDENTITY" ]; then
             SIGN=true
+            export MACOS_SIGNING_IDENTITY="$IDENTITY"
             echo "MACOS_SIGNING_IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
           fi
           if [ "$SIGN" = true ]; then

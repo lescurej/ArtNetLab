@@ -11,9 +11,9 @@ Trigger a release
 
 macOS without notarization
 - The DMG is always produced on macOS runners.
-- Notarization runs only when **all three** secrets are set: `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID`.
+- Notarization runs only when `APPLE_ID`, `APPLE_PASSWORD`, and `APPLE_TEAM_ID` are set and Apple accepts them. `APPLE_PASSWORD` must be an app-specific password. A 401 skips notarization and ad-hoc signs the app.
 - Do not add those env vars with empty values; the workflow uses two build steps so notarization is truly skipped when secrets are missing.
-- Code signing is optional: set `MACOS_CERT_P12` and `MACOS_CERT_PASSWORD`, plus optional `MACOS_SIGNING_IDENTITY`. Without a certificate, the bundle is ad-hoc signed. Downloaded copies show Gatekeeper’s warning; allow the app in System Settings → Privacy & Security. Notarization still requires a Developer ID certificate.
+- Code signing uses the Developer ID certificate only when notarization is accepted. Otherwise the bundle is ad-hoc signed, including when the certificate exists but notarization cannot run. Downloaded copies then show Gatekeeper’s warning; allow the app in System Settings → Privacy & Security.
 
 Required GitHub Secrets (macOS signing, optional)
 - MACOS_CERT_P12: Base64-encoded Developer ID Application certificate (.p12).

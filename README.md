@@ -88,15 +88,17 @@ ArtNetLab is a modern Tauri (Rust) desktop application for professional DMX ligh
 
 The Tauri CLI is the `@tauri-apps/cli` dev dependency. `cargo tauri` is not installed with this project.
 
-### Development
+### Launch the app
 ```bash
 pnpm install
-pnpm dev:desktop
+pnpm start
 ```
+
+`pnpm dev` does the same thing. Tauri starts Vite itself.
 
 ### Production Build
 ```bash
-pnpm build:desktop
+pnpm build
 ```
 
 ## Usage
@@ -133,6 +135,20 @@ pnpm build:desktop
 2. Choose the DMX port on the gateway and press Scan RDM line
 3. Select a fixture to set its DMX address or toggle identify
 
+### Lab node
+A local Art-Net node for checking Monitor, Record/Play, Discover, and RDM without hardware:
+
+```bash
+pnpm labnode
+```
+
+It listens on `0.0.0.0:6454` and answers ArtPoll broadcasts. UID `414c:00000001`.
+
+- Monitor and Record see a chase broadcast to `255.255.255.255:6454`. Start the monitor on `0.0.0.0:6454`, then record that universe.
+- Discover lists it after Scan network. Use IP copies the announced address into the sender target.
+- RDM reaches it on that address, or on `127.0.0.1` when the sender target is still the broadcast address.
+- Playback sent to the announced address is printed in the node terminal (`dmx ch1=…`).
+
 ## Network Configuration
 
 - **Default Port**: 6454 (Art-Net standard)
@@ -159,6 +175,7 @@ src-tauri/src/
   rdm.rs                      ArtRdm and TOD discovery
   wav.rs                      8-bit multi-channel WAV plus address metadata
   settings.rs                 settings.json load and save
+  bin/artnetlab-node.rs       local Art-Net node used to exercise the app
 ```
 
 ## Releases CI

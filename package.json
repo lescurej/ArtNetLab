@@ -4,12 +4,11 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "dev:desktop": "tauri dev",
-    "build": "tsc && vite build",
-    "build:desktop": "tauri build",
-    "preview": "vite preview",
-    "tauri": "tauri"
+    "start": "tauri dev",
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "tauri": "tauri",
+    "labnode": "cargo run --manifest-path src-tauri/Cargo.toml --bin artnetlab-node --"
   },
   "dependencies": {
     "@tanstack/react-virtual": "^3.13.24",

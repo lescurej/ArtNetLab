@@ -41,6 +41,17 @@ ArtNetLab is a modern Tauri (Rust) desktop application for professional DMX ligh
 - **Playback Control**: Start/stop playback with original timing
 - **File Management**: Easy file selection and management
 
+### Discover
+- ArtPoll scan on the local subnet broadcasts, the sender target, and optional extra addresses
+- Periodic scan interval saved with the monitor and sender settings (`0` disables it)
+- Apply a discovered node IP as the sender target
+
+### RDM
+- Scan a unicast Art-Net node for RDM fixtures
+- Set DMX start address and toggle identify
+- Requires a response from the fixture; a missing reply is reported as an error
+- If the sender is running, it pauses for the scan and restarts afterward
+
 ### ⚙️ Advanced Configuration
 - **Persistent Settings**: All configurations saved locally
 - **Network Configuration**:
@@ -51,7 +62,7 @@ ArtNetLab is a modern Tauri (Rust) desktop application for professional DMX ligh
 
 ### 🎨 User Interface
 - **Modern Design**: Clean, professional interface
-- **Tabbed Navigation**: Easy switching between Monitor, Sender, and Record/Play
+- **Tabbed Navigation**: Monitor, Sender, Record/Play, Discover, and RDM
 - **Responsive Layout**: Adapts to different screen sizes
 - **Keyboard Support**: Full keyboard navigation for sliders
 - **Accessibility**: ARIA labels and screen reader support
@@ -72,22 +83,20 @@ ArtNetLab is a modern Tauri (Rust) desktop application for professional DMX ligh
 
 ### Prerequisites
 - Rust stable
-- Tauri CLI 2.x
-- Node.js (for development)
+- Node.js
+- pnpm
+
+The Tauri CLI is the `@tauri-apps/cli` dev dependency. `cargo tauri` is not installed with this project.
 
 ### Development
 ```bash
-# Install dependencies
 pnpm install
-
-# Start development server
-cargo tauri dev
+pnpm dev:desktop
 ```
 
 ### Production Build
 ```bash
-# Build for production
-cargo tauri build
+pnpm build:desktop
 ```
 
 ## Usage
@@ -109,10 +118,20 @@ cargo tauri build
 7. Use "All 0" / "All 255" for quick testing
 
 ### Record/Play Tab
-1. **Recording**: Click "Record to..." to choose output file
-2. **Playback**: Click "Open File" to select existing recording
-3. **Play**: Start playback with original timing
-4. **Stop**: End recording or playback as needed
+1. **Recording**: capture the selected universe into the waveform, then Save as JSONL or WAV
+2. **Playback**: Load a recording and press Play. Playback follows the file timing and stops when the backend finishes
+3. WAV files store net, subnet, and universe with the channel map. JSONL stores them on each frame
+4. Playback target IP and port use the same sender settings as the Sender tab
+
+### Discover Tab
+1. Wait for the periodic scan, or press Scan network
+2. Optional extra broadcast or unicast addresses, comma-separated
+3. Use IP copies that address into the sender target
+
+### RDM Tab
+1. Set a unicast node IP in Sender settings (not a broadcast address)
+2. Choose the DMX port on the gateway and press Scan RDM line
+3. Select a fixture to set its DMX address or toggle identify
 
 ## Network Configuration
 
@@ -122,6 +141,25 @@ cargo tauri build
 - **Firewall**: Ensure UDP port 6454 is open for your network interface
 
 ## File Structure
+
+```
+src/                          React UI
+  App.tsx                     tabs, sender state, shared sender settings
+  components/                 Monitor, Sender, Record/Play, Discover, RDM
+  artnetUniverse.ts           universe field hints
+  artdiscover.ts              discovery row types
+  rdm.ts                      RDM fixture types
+src-tauri/src/
+  main.rs                     desktop entry
+  lib.rs                      Tauri builder and command registration
+  commands.rs                 invoke handlers
+  artnet.rs                   ArtDMX encode, decode, UDP sockets
+  state.rs                    receiver, sender, animation, playback tasks
+  discovery.rs                ArtPoll / ArtPollReply
+  rdm.rs                      ArtRdm and TOD discovery
+  wav.rs                      8-bit multi-channel WAV plus address metadata
+  settings.rs                 settings.json load and save
+```
 
 ## Releases CI
 

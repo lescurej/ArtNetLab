@@ -156,7 +156,12 @@ fn try_parse_poll_reply_at(
         data[ip_off + 2],
         data[ip_off + 3],
     );
-    let port = u16::from_be_bytes([data[ip_off + 4], data[ip_off + 5]]);
+    let port_raw = [data[ip_off + 4], data[ip_off + 5]];
+    let port = if u16::from_le_bytes(port_raw) == 6454 {
+        6454
+    } else {
+        u16::from_be_bytes(port_raw)
+    };
     let version = [data[ip_off + 6], data[ip_off + 7]];
     let net_switch = data[ip_off + 8];
     let sub_switch = data[ip_off + 9];
@@ -235,7 +240,7 @@ fn parse_poll_reply(data: &[u8], udp_src: SocketAddr) -> Option<ArtNetDiscovered
     }
     let mut best: Option<ArtNetDiscoveredNode> = None;
     let mut best_score = i32::MIN;
-    for ip_off in [12usize, 14] {
+    for ip_off in [10usize, 12, 14] {
         if let Some(node) = try_parse_poll_reply_at(data, ip_off, udp_src) {
             let score = parse_poll_reply_score(&node);
             if score > best_score {
@@ -369,4 +374,31 @@ pub async fn scan_artnet(
     }
 
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_poll_reply;
+    use std::net::SocketAddr;
+
+    #[test]
+    fn spec_poll_reply_keeps_the_node_ip() {
+        let mut pkt = vec![0u8; 239];
+        pkt[..8].copy_from_slice(b"Art-Net\0");
+        pkt[8..10].copy_from_slice(&0x2100u16.to_le_bytes());
+        pkt[10..14].copy_from_slice(&[10, 1, 2, 3]);
+        pkt[14..16].copy_from_slice(&6454u16.to_le_bytes());
+        pkt[16] = 0;
+        pkt[17] = 14;
+        let short = b"Lab Node";
+        pkt[26..26 + short.len()].copy_from_slice(short);
+        let long = b"ArtNetLab test node";
+        pkt[44..44 + long.len()].copy_from_slice(long);
+        let src: SocketAddr = "10.1.2.3:6454".parse().unwrap();
+        let node = parse_poll_reply(&pkt, src).expect("poll reply");
+        assert_eq!(node.ip, "10.1.2.3");
+        assert_eq!(node.artnet_port, 6454);
+        assert_eq!(node.short_name, "Lab Node");
+        assert_eq!(node.long_name, "ArtNetLab test node");
+    }
 }

@@ -268,7 +268,7 @@ fn parse_rdm_in_art(buf: &[u8]) -> Option<ParsedRdm> {
 }
 
 fn parse_rdm_message(rdm: &[u8]) -> Option<ParsedRdm> {
-    if rdm.len() < 26 || rdm[0] != SC_RDM || rdm[1] != SC_SUB {
+    if rdm.len() < 24 || rdm[0] != SC_RDM || rdm[1] != SC_SUB {
         return None;
     }
     let msg_len = rdm[2] as usize;
@@ -618,26 +618,30 @@ fn ingest_discovery(data: &[u8], seen: &mut HashSet<[u8; 6]>, out: &mut Vec<[u8;
     }
 }
 
+fn resolve_rdm_target(cfg: &SenderConfig) -> Result<(SocketAddr, bool)> {
+    let port = cfg.port.max(1);
+    let target: SocketAddr = format!("{}:{}", cfg.target_ip.trim(), port)
+        .parse()
+        .map_err(|_| anyhow!("invalid target IP"))?;
+    let IpAddr::V4(ip) = target.ip() else {
+        return Err(anyhow!("invalid target IP"));
+    };
+    if ip.is_unspecified() {
+        return Err(anyhow!("set a valid Art-Net node IP in Sender settings"));
+    }
+    if ip.is_broadcast() {
+        return Ok((SocketAddr::from((Ipv4Addr::LOCALHOST, port)), true));
+    }
+    Ok((target, false))
+}
+
 pub async fn scan_fixtures(
     cfg: &SenderConfig,
     port_index: u8,
     timeout_ms: u64,
     relay: &mut Option<tokio::sync::mpsc::UnboundedReceiver<(SocketAddr, Vec<u8>)>>,
 ) -> Result<Vec<RdmFixture>> {
-    let target: SocketAddr = format!("{}:{}", cfg.target_ip.trim(), cfg.port.max(1))
-        .parse()
-        .map_err(|_| anyhow!("invalid target IP"))?;
-    if matches!(target.ip(), IpAddr::V4(v4) if v4 == Ipv4Addr::UNSPECIFIED) {
-        return Err(anyhow!("set a valid Art-Net node IP in Sender settings"));
-    }
-    if matches!(
-        target.ip(),
-        IpAddr::V4(v4) if v4.is_broadcast() || v4 == Ipv4Addr::BROADCAST
-    ) {
-        return Err(anyhow!(
-            "RDM requires a unicast Art-Net node IP in Sender settings, not broadcast"
-        ));
-    }
+    let (target, broadcast_target) = resolve_rdm_target(cfg)?;
 
     let peer_ip = match target.ip() {
         IpAddr::V4(v4) => v4,
@@ -745,6 +749,11 @@ pub async fn scan_fixtures(
 
     fixtures.extend(by_uid.into_values());
     fixtures.sort_by(|a, b| a.uid.cmp(&b.uid));
+    if broadcast_target && fixtures.is_empty() {
+        return Err(anyhow!(
+            "RDM requires a unicast Art-Net node IP in Sender settings, not broadcast"
+        ));
+    }
     Ok(fixtures)
 }
 
@@ -759,9 +768,7 @@ pub async fn set_dmx_address(
         return Err(anyhow!("DMX address must be 1–512"));
     }
     let uid = parse_uid_hex(uid_hex)?;
-    let target: SocketAddr = format!("{}:{}", cfg.target_ip.trim(), cfg.port.max(1))
-        .parse()
-        .map_err(|_| anyhow!("invalid target IP"))?;
+    let (target, _) = resolve_rdm_target(cfg)?;
     let sock = UdpSocket::bind(SocketAddr::new(
         IpAddr::V4(Ipv4Addr::UNSPECIFIED),
         0,
@@ -807,9 +814,7 @@ pub async fn set_identify(
     relay: &mut Option<tokio::sync::mpsc::UnboundedReceiver<(SocketAddr, Vec<u8>)>>,
 ) -> Result<()> {
     let uid = parse_uid_hex(uid_hex)?;
-    let target: SocketAddr = format!("{}:{}", cfg.target_ip.trim(), cfg.port.max(1))
-        .parse()
-        .map_err(|_| anyhow!("invalid target IP"))?;
+    let (target, _) = resolve_rdm_target(cfg)?;
     let sock = UdpSocket::bind(SocketAddr::new(
         IpAddr::V4(Ipv4Addr::UNSPECIFIED),
         0,
@@ -831,4 +836,25 @@ pub async fn set_identify(
     )
     .await?;
     expect_rdm_ack(resp, PID_IDENTIFY_DEVICE, "identify")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{parse_rdm_message, CC_SET_RESPONSE, PID_DMX_START_ADDRESS};
+
+    #[test]
+    fn empty_set_ack_is_accepted() {
+        let mut rdm = vec![0xcc, 0x01, 20];
+        rdm.extend_from_slice(&[0xff; 6]);
+        rdm.extend_from_slice(&[0x41, 0x4c, 0, 0, 0, 1]);
+        rdm.extend_from_slice(&[1, 1, 0, 0, CC_SET_RESPONSE]);
+        rdm.extend_from_slice(&PID_DMX_START_ADDRESS.to_be_bytes());
+        rdm.push(0);
+        rdm.extend_from_slice(&[0, 0]);
+        assert_eq!(rdm.len(), 25);
+        let parsed = parse_rdm_message(&rdm).expect("ack");
+        assert_eq!(parsed.cmd_class, CC_SET_RESPONSE);
+        assert_eq!(parsed.pid, PID_DMX_START_ADDRESS);
+        assert!(parsed.param.is_empty());
+    }
 }

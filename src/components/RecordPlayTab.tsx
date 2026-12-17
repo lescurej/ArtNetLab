@@ -27,10 +27,24 @@ type WavRecording = {
   timestamps: number[];
   channels: number[][];
   dmx_channels?: number[];
+  net?: number | null;
+  subnet?: number | null;
+  universe?: number | null;
+};
+
+type SenderConfig = {
+  target_ip: string;
+  port: number;
+  fps: number;
+  net: number;
+  subnet: number;
+  universe: number;
 };
 
 interface RecordPlayTabProps {
   isActive: boolean;
+  senderConfig: SenderConfig;
+  onSaveSenderConfig: (cfg: SenderConfig) => Promise<void>;
 }
 
 const CHANNELS = 512;
@@ -184,19 +198,14 @@ async function decodeWavRecording(path: string): Promise<WavRecording> {
   return { timestamps, channels };
 }
 
-type SenderConfig = {
-  target_ip: string;
-  port: number;
-  fps: number;
-  net: number;
-  subnet: number;
-  universe: number;
-};
-
 const createChannelBuffers = () =>
   Array.from({ length: CHANNELS }, () => [] as number[]);
 
-export default function RecordPlayTab({ isActive }: RecordPlayTabProps) {
+export default function RecordPlayTab({
+  isActive,
+  senderConfig,
+  onSaveSenderConfig,
+}: RecordPlayTabProps) {
   const [universes, setUniverses] = useState<UniverseKey[]>([]);
   const [selected, setSelected] = useState<UniverseKey>("");
   const [isRecording, setIsRecording] = useState(false);
@@ -459,16 +468,13 @@ export default function RecordPlayTab({ isActive }: RecordPlayTabProps) {
         ctx.fillText(label, W - 8, 4);
         ctx.restore();
 
-        if (isPlayingNow && elapsed >= duration) {
-          if (playbackLoopRef.current) {
-            playbackOffsetRef.current = 0;
-            playbackStartRef.current = performance.now();
-          } else {
-            playbackOffsetRef.current = duration;
-            playbackActiveRef.current = false;
-            playbackStartRef.current = null;
-            setIsPlaying(false);
-          }
+        if (
+          isPlayingNow &&
+          elapsed >= duration &&
+          playbackLoopRef.current
+        ) {
+          playbackOffsetRef.current = 0;
+          playbackStartRef.current = performance.now();
         }
       }
     }
@@ -637,6 +643,33 @@ export default function RecordPlayTab({ isActive }: RecordPlayTabProps) {
     };
   }, []);
 
+  useEffect(() => {
+    const position = listen<number>("playback:position", (event) => {
+      const t = Number(event.payload);
+      if (!Number.isFinite(t)) return;
+      playbackOffsetRef.current = Math.max(0, t);
+      playbackStartRef.current = performance.now();
+    });
+    const finished = listen("playback:finished", () => {
+      playbackOffsetRef.current = playbackDurationRef.current;
+      playbackActiveRef.current = false;
+      playbackStartRef.current = null;
+      setIsPlaying(false);
+      requestAnimationFrame(draw);
+    });
+    const fault = listen<string>("playback:fault", (event) => {
+      playbackActiveRef.current = false;
+      playbackStartRef.current = null;
+      setIsPlaying(false);
+      alert(`Playback stopped: ${event.payload}`);
+    });
+    return () => {
+      position.then((unlisten) => unlisten());
+      finished.then((unlisten) => unlisten());
+      fault.then((unlisten) => unlisten());
+    };
+  }, [draw]);
+
   // Resize observer
   useEffect(() => {
     if (!isActive) return;
@@ -716,6 +749,13 @@ export default function RecordPlayTab({ isActive }: RecordPlayTabProps) {
           const values = wav.channels[idx] || [];
           nextBuf[chIdx] = values.map((value) => Number(value) | 0);
         });
+        if (
+          wav.net != null &&
+          wav.subnet != null &&
+          wav.universe != null
+        ) {
+          loadedKey = `${wav.net | 0}/${wav.subnet | 0}/${wav.universe | 0}`;
+        }
       } else {
         const content = (await invoke("read_text_file", {
           path: newPath,
@@ -834,12 +874,24 @@ export default function RecordPlayTab({ isActive }: RecordPlayTabProps) {
         Math.floor((tRef.current.length * 1000) / duration)
       );
 
+      let net: number | null = null;
+      let subnet: number | null = null;
+      let universe: number | null = null;
+      if (selected) {
+        const [n, s, u] = selected.split("/").map((v) => Number(v) | 0);
+        net = n;
+        subnet = s;
+        universe = u;
+      }
       await invoke("save_wav_recording", {
         path: String(p),
         sampleRate,
         data: {
           timestamps: tRef.current.map((t) => t - t0),
           dmx_channels: recordChannels,
+          net,
+          subnet,
+          universe,
           channels: recordChannels.map((ch) =>
             Array.from(
               bufRef.current[Math.min(Math.max(ch - 1, 0), CHANNELS - 1)]
@@ -1063,47 +1115,20 @@ export default function RecordPlayTab({ isActive }: RecordPlayTabProps) {
   }, [draw, resetVisualization]);
 
   // Open settings and load current sender config
-  const openSettings = useCallback(async () => {
-    try {
-      const cfg = (await invoke("get_sender_config")) as any;
-      const s: SenderConfig = {
-        target_ip: String(cfg.target_ip ?? "255.255.255.255"),
-        port: Number(cfg.port ?? 6454),
-        fps: Number(cfg.fps ?? 44),
-        net: Number(cfg.net ?? 0),
-        subnet: Number(cfg.subnet ?? 0),
-        universe: Number(cfg.universe ?? 0),
-      };
-      setSettings(s);
-      setShowSettings(true);
-    } catch (e) {
-      setSettings({
-        target_ip: "255.255.255.255",
-        port: 6454,
-        fps: 44,
-        net: 0,
-        subnet: 0,
-        universe: 0,
-      });
-      setShowSettings(true);
-    }
-  }, []);
+  const openSettings = useCallback(() => {
+    setSettings({ ...senderConfig });
+    setShowSettings(true);
+  }, [senderConfig]);
 
   const saveSettings = useCallback(async () => {
     if (!settings) return;
-    await invoke("set_sender_config", {
-      cfg: {
-        target_ip: settings.target_ip,
-        port: settings.port,
-        fps: settings.fps,
-        net: settings.net,
-        subnet: settings.subnet,
-        universe: settings.universe,
-      },
-    });
-    await invoke("save_settings").catch(() => {});
-    setShowSettings(false);
-  }, [settings]);
+    try {
+      await onSaveSenderConfig(settings);
+      setShowSettings(false);
+    } catch (error) {
+      alert(`Could not save sender settings: ${String(error)}`);
+    }
+  }, [onSaveSenderConfig, settings]);
 
   const activityColor = isRecording ? "#ff4d4d" : "#2da8ff";
   const activityGlow = isRecording

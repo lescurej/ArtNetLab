@@ -57,13 +57,7 @@ interface SenderTabProps {
   masterValue: number;
   setMasterValue: (value: number) => void;
   senderRunning: boolean;
-}
-
-// Helper function to apply master scaling
-const applyMasterScaling = (values: number[], master: number): number[] => {
-  return values.map((value) =>
-    Math.round(Math.min(255, Math.max(0, (value * master) / 255)))
-  );
+  senderError: string | null;
 };
 
 interface FaderProps {
@@ -359,6 +353,7 @@ export default function SenderTab({
   masterValue,
   setMasterValue,
   senderRunning,
+  senderError,
 }: SenderTabProps) {
   // Animation state
   const [animationFreq, setAnimationFreq] = useState(1);
@@ -430,19 +425,40 @@ export default function SenderTab({
   );
 
   // Memoized handlers
+  const applyChaserRange = useCallback((from: number, to: number) => {
+    const lo = clampDmCh(Math.min(from, to));
+    const hi = clampDmCh(Math.max(from, to));
+    setChaserFrom(lo);
+    setChaserTo(hi);
+    setChannelAnimationModes((prev) => {
+      const next = prev.slice();
+      for (let i = 0; i < DMX_CHANNELS; i++) {
+        const dmx = i + 1;
+        if (dmx >= lo && dmx <= hi) next[i] = "chaser";
+        else if (next[i] === "chaser") next[i] = "off";
+      }
+      return next;
+    });
+  }, []);
+
   const handleAnimationModeChange = useCallback(
     (mode: AnimationMode) => {
       const targets =
         selectedChannels.size > 0
           ? Array.from(selectedChannels)
           : [selectedChannel];
+      if (mode === "chaser") {
+        const dmx = targets.map((ch) => ch + 1);
+        applyChaserRange(Math.min(...dmx), Math.max(...dmx));
+        return;
+      }
       setChannelAnimationModes((prev) => {
         const next = prev.slice();
         for (const ch of targets) next[ch] = mode;
         return next;
       });
     },
-    [selectedChannel, selectedChannels]
+    [applyChaserRange, selectedChannel, selectedChannels]
   );
 
   const handleFreqChange = useCallback(
@@ -452,29 +468,9 @@ export default function SenderTab({
     []
   );
 
-  const fadersForMasterRef = useRef(faders);
-  const masterDebounceRef = useRef<number | null>(null);
-  useEffect(() => {
-    fadersForMasterRef.current = faders;
-  }, [faders]);
-
   const handleMasterChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
-      const value = Number(e.target.value);
-      setMasterValue(value);
-      if (masterDebounceRef.current != null) {
-        window.clearTimeout(masterDebounceRef.current);
-      }
-      masterDebounceRef.current = window.setTimeout(() => {
-        masterDebounceRef.current = null;
-        const scaledFaders = applyMasterScaling(
-          fadersForMasterRef.current,
-          value
-        );
-        invoke("set_channels_and_push", { values: scaledFaders }).catch(
-          () => {}
-        );
-      }, 40);
+      setMasterValue(Number(e.target.value));
     },
     [setMasterValue]
   );
@@ -865,6 +861,11 @@ export default function SenderTab({
           >
             {senderRunning ? "Stop Sender" : "Start Sender"}
           </button>
+          {senderError && (
+            <span className="discover-error" title={senderError}>
+              {senderError}
+            </span>
+          )}
           <button className="btn" onClick={() => all(0)}>
             All 0
           </button>
@@ -901,7 +902,7 @@ export default function SenderTab({
                 step={1}
                 value={chaserFrom}
                 onChange={(e) =>
-                  setChaserFrom(clampDmCh(Number(e.target.value)))
+                  applyChaserRange(Number(e.target.value), chaserTo)
                 }
                 className="freq-input chaser-channel-input"
                 aria-label="Chaser start channel"
@@ -913,7 +914,9 @@ export default function SenderTab({
                 max={512}
                 step={1}
                 value={chaserTo}
-                onChange={(e) => setChaserTo(clampDmCh(Number(e.target.value)))}
+                onChange={(e) =>
+                  applyChaserRange(chaserFrom, Number(e.target.value))
+                }
                 className="freq-input chaser-channel-input"
                 aria-label="Chaser end channel"
               />

@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import type { DiscoveredNode } from "./artdiscover";
 import { universeFieldHint } from "./artnetUniverse";
 import "./App.css";
@@ -33,6 +34,8 @@ function App() {
   // path handled within RecordPlayTab now
   const [masterValue, setMasterValue] = useState(255);
   const [senderRunning, setSenderRunning] = useState(false);
+  const [senderError, setSenderError] = useState<string | null>(null);
+  const [monitorError, setMonitorError] = useState<string | null>(null);
 
   // SETTINGS state
   const [showMon, setShowMon] = useState(false);
@@ -111,11 +114,29 @@ function App() {
 
   // Auto-start monitor on app open (backend also autostarts; this ensures it runs even if settings aren't loaded yet)
   useEffect(() => {
-    (async () => {
-      try {
-        await invoke("start_receiver");
-      } catch {}
-    })();
+    const senderFaults = listen<string>("sender:fault", (event) => {
+      setSenderRunning(false);
+      setSenderError(event.payload);
+    });
+    const receiverFaults = listen<string>("receiver:fault", (event) => {
+      setMonitorError(event.payload);
+    });
+    return () => {
+      senderFaults.then((unlisten) => unlisten());
+      receiverFaults.then((unlisten) => unlisten());
+    };
+  }, []);
+
+  useEffect(() => {
+    invoke("set_master", { value: masterValue }).catch((error) => {
+      console.error("Failed to set master:", error);
+    });
+  }, [masterValue]);
+
+  useEffect(() => {
+    invoke("start_receiver").catch((error) => {
+      setMonitorError(String(error));
+    });
   }, []);
 
   // MonitorCanvas handles its own event subscription for performance.
@@ -127,33 +148,30 @@ function App() {
     if (senderRunning) {
       await invoke("stop_sender");
       setSenderRunning(false);
-    } else {
+      return;
+    }
+    try {
+      setSenderError(null);
       await invoke("set_sender_config", { cfg: sndCfg });
       await invoke("start_sender");
       setSenderRunning(true);
+    } catch (error) {
+      setSenderRunning(false);
+      setSenderError(String(error));
     }
   };
   const all = async (v: number) => {
     const arr = new Array(512).fill(v);
     setFaders(arr);
-
-    // Apply master scaling to all values
-    const scaledArr = arr.map((value) =>
-      Math.round((value * masterValue) / 255)
-    );
-    await invoke("set_channels_and_push", { values: scaledArr });
+    await invoke("set_channels_and_push", { values: arr });
   };
 
   // Update single fader, batch backend update + send
   const sendDebounceRef = useRef<number | null>(null);
   const fadersRef = useRef<number[]>(faders);
-  const masterRef = useRef<number>(masterValue);
   useEffect(() => {
     fadersRef.current = faders;
   }, [faders]);
-  useEffect(() => {
-    masterRef.current = masterValue;
-  }, [masterValue]);
 
   const onFader = useCallback((i: number, v: number) => {
     let nextSnapshot: number[] | null = null;
@@ -174,9 +192,7 @@ function App() {
     const snapshotToSend: number[] = nextSnapshot;
     sendDebounceRef.current = window.setTimeout(() => {
       sendDebounceRef.current = null;
-      const m = masterRef.current;
-      const scaled = snapshotToSend.map((val) => Math.round((val * m) / 255));
-      invoke("set_channels_and_push", { values: scaled }).catch(() => {});
+      invoke("set_channels_and_push", { values: snapshotToSend }).catch(() => {});
     }, 30);
     return Promise.resolve();
   }, []);
@@ -186,13 +202,11 @@ function App() {
       window.clearTimeout(sendDebounceRef.current);
       sendDebounceRef.current = null;
     }
-    const m = masterRef.current;
     const base = fadersRef.current.slice();
     base[i] = down ? 255 : 0;
     fadersRef.current = base;
     setFaders(base);
-    const scaled = base.map((val) => Math.round((val * m) / 255));
-    invoke("set_channels_and_push", { values: scaled }).catch(() => {});
+    invoke("set_channels_and_push", { values: base }).catch(() => {});
   }, []);
 
   const onInputChange = (i: number, value: string) => {
@@ -352,12 +366,23 @@ function App() {
                 masterValue={masterValue}
                 setMasterValue={setMasterValue}
                 senderRunning={senderRunning}
+                senderError={senderError}
               />
             )}
           </section>
 
           <section className={`view ${tab === "recplay" ? "active" : ""}`}>
-            {visitedTabs.recplay && <RecordPlayTab isActive={tab === "recplay"} />}
+            {visitedTabs.recplay && (
+              <RecordPlayTab
+                isActive={tab === "recplay"}
+                senderConfig={sndCfg}
+                onSaveSenderConfig={async (cfg) => {
+                  setSndCfg(cfg);
+                  await invoke("set_sender_config", { cfg });
+                  await saveSettings();
+                }}
+              />
+            )}
           </section>
 
           <section className={`view ${tab === "discover" ? "active" : ""}`}>
@@ -438,14 +463,21 @@ function App() {
             0 turns off periodic ArtPoll scans. Uses current sender broadcast
             list; requires receiver on Art-Net UDP.
           </p>
+          {monitorError && <div className="discover-error">{monitorError}</div>}
           {discoveryPicker}
           <div className="actions">
             <button
               className="btn"
               onClick={async () => {
-                await invoke("set_receiver_config", { cfg: monCfg });
-                await saveSettings();
-                setShowMon(false);
+                try {
+                  setMonitorError(null);
+                  await invoke("set_receiver_config", { cfg: monCfg });
+                  await invoke("start_receiver");
+                  await saveSettings();
+                  setShowMon(false);
+                } catch (error) {
+                  setMonitorError(String(error));
+                }
               }}
             >
               Save

@@ -1,5 +1,6 @@
 [package]
 name = "Artnetlab"
+default-run = "Artnetlab"
 version = "0.1.0"
 description = "A desktop application for professional DMX lighting control and monitoring. It provides comprehensive Art-Net tools for lighting professionals"
 authors = ["Johan Lescure"]

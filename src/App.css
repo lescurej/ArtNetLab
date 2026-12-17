@@ -438,40 +438,14 @@ body::before {
 .osl-slider.horizontal .osl-thumb:active { transform: translateY(-50%) scale(0.98); }
 
 .discover-pane {
-  padding: var(--space-4);
   max-width: 100%;
 }
-.discover-toolbar {
-  display: flex;
+.discover-pane .controls-left {
   flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--space-3);
-  margin-bottom: var(--space-4);
 }
-.discover-label {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  font-size: 11px;
-  color: var(--muted);
-  font-weight: 500;
-}
-.discover-input {
-  background: var(--panel-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  color: var(--text);
-  padding: var(--space-2) var(--space-3);
-  font-size: 13px;
-  min-width: 200px;
-}
-.discover-input-narrow { min-width: 88px; width: 88px; }
-.discover-hint {
-  font-size: 11px;
-  color: var(--muted);
-  max-width: 280px;
-  line-height: 1.35;
-  align-self: center;
+.discover-pane .record-channels-input {
+  text-align: left;
+  width: auto;
 }
 .discover-error {
   color: #e8a0a0;
@@ -494,7 +468,12 @@ body::before {
   padding: var(--space-2) var(--space-3);
   text-align: left;
   border-bottom: 1px solid var(--border);
-  vertical-align: top;
+  vertical-align: middle;
+}
+.discover-table td .btn {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
 }
 .discover-table th {
   color: var(--muted);
@@ -526,11 +505,6 @@ body::before {
   font-size: 11px;
 }
 
-.discover-hint-muted {
-  flex: 1 1 260px;
-  max-width: 420px;
-}
-
 .rdm-layout {
   display: grid;
   grid-template-columns: 1fr minmax(220px, 280px);
@@ -541,12 +515,19 @@ body::before {
   .rdm-layout { grid-template-columns: 1fr; }
 }
 .rdm-table-wrap { min-height: 200px; }
-.rdm-row-selected td { background: rgba(142, 163, 189, 0.12); }
+.rdm-row-selected td { background: #202a37; }
+.rdm-row-selected td:first-child { box-shadow: inset 2px 0 0 var(--accent); }
 .rdm-config {
-  border: 1px solid var(--border);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius);
-  background: var(--panel);
-  padding: var(--space-4);
+  background: var(--glass-bg);
+  padding: var(--space-3);
+}
+.rdm-config .animation-label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
 }
 .rdm-config-title {
   margin: 0 0 var(--space-3);

@@ -120,50 +120,50 @@ export default function RdmTab({
 
   return (
     <section className="discover-pane rdm-pane">
-      <div className="discover-toolbar">
-        <button
-          type="button"
-          className="btn"
-          disabled={scanning || busy}
-          onClick={() => void runScan()}
-        >
-          {scanning ? "Scanning…" : "Scan RDM line"}
-        </button>
-        <label className="discover-label">
-          DMX port (1–4)
+      <div className="controls">
+        <div className="controls-left">
+          <button
+            type="button"
+            className="btn"
+            disabled={scanning || busy}
+            onClick={() => void runScan()}
+          >
+            {scanning ? "Scanning…" : "Scan RDM line"}
+          </button>
+          <label className="animation-label">Port:</label>
           <input
             type="number"
             min={1}
             max={4}
-            className="discover-input discover-input-narrow"
+            className="freq-input"
             value={portNumber}
             onChange={(e) =>
               setPortNumber(Math.max(1, Math.min(4, Number(e.currentTarget.value) || 1)))
             }
+            aria-label="DMX port 1 to 4"
           />
-        </label>
-        <label className="discover-label">
-          Timeout (ms)
+          <label className="animation-label">Timeout:</label>
           <input
             type="number"
             min={1500}
             max={30000}
             step={500}
-            className="discover-input discover-input-narrow"
+            className="freq-input"
             value={timeoutMs}
             onChange={(e) =>
               setTimeoutMs(
                 Math.max(1500, Number(e.currentTarget.value) || 5000)
               )
             }
+            aria-label="Scan timeout in milliseconds"
           />
-        </label>
-        <span className="discover-hint discover-hint-muted">
-          Gateway: <span className="mono">{targetIp || "—"}</span> · same universe as
-          Sender ⚙: <strong>{net}/{subnet}/{universe}</strong>. {universeFieldHint(universe)}
-          Scan tries alternate universes when the gateway maps ports differently.
-        </span>
+        </div>
       </div>
+      <p className="recordplay-file-path">
+        Sender target {targetIp || "—"}. Set it in Sender, or with Discover →
+        Use IP. A broadcast target is scanned on 127.0.0.1. Universe{" "}
+        {net}/{subnet}/{universe}. {universeFieldHint(universe)}
+      </p>
       {error && <div className="discover-error">{error}</div>}
       {status && !error && <div className="rdm-status">{status}</div>}
 
@@ -208,7 +208,7 @@ export default function RdmTab({
         <aside className="rdm-config">
           <h3 className="rdm-config-title">Fixture</h3>
           {!selected ? (
-            <p className="discover-hint">Select a device to configure.</p>
+            <p className="field-hint">Select a device to configure.</p>
           ) : (
             <>
               <div className="rdm-field">
@@ -219,16 +219,17 @@ export default function RdmTab({
                 <span className="rdm-field-label">Sub-devices</span>
                 <span className="mono">{selected.subDeviceCount}</span>
               </div>
-              <label className="discover-label">
-                DMX start address
+              <label className="animation-label">
+                Address
                 <input
                   type="number"
                   min={1}
                   max={512}
-                  className="discover-input discover-input-narrow"
+                  className="freq-input"
                   value={addressDraft}
                   onChange={(e) => setAddressDraft(e.currentTarget.value)}
                   disabled={busy}
+                  aria-label="DMX start address"
                 />
               </label>
               <div className="rdm-actions">

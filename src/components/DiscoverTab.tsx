@@ -26,49 +26,49 @@ export default function DiscoverTab({
 
   return (
     <section className="discover-pane">
-      <div className="discover-toolbar">
-        <button
-          type="button"
-          className="btn"
-          disabled={scanning}
-          onClick={() =>
-            void onScan(parseDiscoverExtraIps(extraBroadcasts), timeoutMs)
-          }
-        >
-          {scanning ? "Scanning…" : "Scan network"}
-        </button>
-        <label className="discover-label">
-          Extra poll targets (broadcast or node IP)
+      <div className="controls">
+        <div className="controls-left">
+          <button
+            type="button"
+            className="btn"
+            disabled={scanning}
+            onClick={() =>
+              void onScan(parseDiscoverExtraIps(extraBroadcasts), timeoutMs)
+            }
+          >
+            {scanning ? "Scanning…" : "Scan network"}
+          </button>
+          <label className="animation-label">Targets:</label>
           <input
             type="text"
-            className="discover-input"
-            placeholder="broadcast or node IP, comma-separated"
+            className="freq-input record-channels-input"
+            placeholder="broadcast or node IP"
             value={extraBroadcasts}
             onChange={(e) => setExtraBroadcasts(e.currentTarget.value)}
+            aria-label="Extra poll targets"
           />
-        </label>
-        <label className="discover-label">
-          Timeout (ms)
+          <label className="animation-label">Timeout:</label>
           <input
             type="number"
             min={200}
             max={10000}
             step={100}
-            className="discover-input discover-input-narrow"
+            className="freq-input"
             value={timeoutMs}
             onChange={(e) =>
               setTimeoutMs(Math.max(200, Number(e.currentTarget.value) || 200))
             }
+            aria-label="Scan timeout in milliseconds"
           />
-        </label>
-        <span className="discover-hint discover-hint-muted">
-          {discoveryIntervalSec > 0
-            ? `Auto-discovery every ${discoveryIntervalSec}s (change in Monitor or Sender ⚙)`
-            : "Auto-discovery off (interval 0 in settings)"}{" "}
-          · Use a unicast node IP in Sender if the node ignores broadcast ArtPoll.
-          Extras accept subnet broadcast or unicast node IPs.
-        </span>
+        </div>
       </div>
+      <p className="recordplay-file-path">
+        {discoveryIntervalSec > 0
+          ? `Auto-discovery every ${discoveryIntervalSec}s, set in Monitor or Sender settings.`
+          : "Auto-discovery off (interval 0 in settings)."}{" "}
+        Targets accept a subnet broadcast or a unicast node IP. Use IP copies
+        that address into Sender. RDM scans the Sender target.
+      </p>
       {error && <div className="discover-error">{error}</div>}
       <div className="discover-table-wrap">
         <table className="discover-table">
@@ -103,6 +103,7 @@ export default function DiscoverTab({
                   <button
                     type="button"
                     className="btn btn-small"
+                    title="Copy this address into the Sender target used by RDM"
                     onClick={() => onApplyTargetIp(r.ip)}
                   >
                     Use IP

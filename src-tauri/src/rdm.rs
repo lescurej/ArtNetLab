@@ -25,6 +25,7 @@ const SC_SUB: u8 = 0x01;
 const CC_GET: u8 = 0x20;
 const CC_GET_RESPONSE: u8 = 0x21;
 const CC_SET: u8 = 0x30;
+const CC_SET_RESPONSE: u8 = 0x31;
 const CC_DISCOVERY: u8 = 0x10;
 const CC_DISCOVERY_RESPONSE: u8 = 0x11;
 
@@ -781,10 +782,21 @@ pub async fn set_dmx_address(
         Duration::from_millis(800),
     )
     .await?;
-    if resp.is_some() {
-        return Ok(address);
-    }
+    expect_rdm_ack(resp, PID_DMX_START_ADDRESS, "DMX address")?;
     Ok(address)
+}
+
+fn expect_rdm_ack(resp: Option<ParsedRdm>, pid: u16, action: &str) -> Result<()> {
+    match resp {
+        Some(packet)
+            if packet.pid == pid
+                && matches!(packet.cmd_class, CC_GET_RESPONSE | CC_SET_RESPONSE) =>
+        {
+            Ok(())
+        }
+        Some(_) => Err(anyhow!("RDM device rejected {action}")),
+        None => Err(anyhow!("No RDM response for {action}")),
+    }
 }
 
 pub async fn set_identify(
@@ -804,7 +816,7 @@ pub async fn set_identify(
     ))
     .await?;
     let param = [if on { 1u8 } else { 0 }];
-    let _ = rdm_transaction(
+    let resp = rdm_transaction(
         &sock,
         target,
         cfg,
@@ -818,5 +830,5 @@ pub async fn set_identify(
         Duration::from_millis(800),
     )
     .await?;
-    Ok(())
+    expect_rdm_ack(resp, PID_IDENTIFY_DEVICE, "identify")
 }
